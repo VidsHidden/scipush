@@ -4,13 +4,22 @@ import os
 from copy import deepcopy
 from datetime import datetime, timezone
 
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from demo_email import DEMO_CONFIG, demo_papers
 from email_renderer import render_email_html
 from literature_push import fetch_pubmed_details, render_markdown, score_paper, search_pubmed
 from push_worker import push_once
-from subscription_store import save_subscription, unsubscribe as deactivate_subscription
+from subscription_store import (
+    create_user,
+    deactivate_user_subscription,
+    get_user_by_email,
+    get_user_by_id,
+    list_user_subscriptions,
+    save_subscription,
+    unsubscribe as deactivate_subscription,
+)
 
 
 DEFAULT_CONFIG = {
@@ -60,6 +69,7 @@ DEFAULT_CONFIG = {
 
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-me")
 
 FIELD_PRESETS = {
     "细胞生物学": {
@@ -175,6 +185,24 @@ DEFAULT_SELECTED_TERMS = [
 ]
 
 DEFAULT_AVOID_TERMS = ["protocol only", "case report", "conference abstract"]
+
+
+def current_user():
+    user_id = session.get("user_id")
+    if not user_id:
+        return None
+    return get_user_by_id(int(user_id))
+
+
+@app.context_processor
+def inject_user() -> dict:
+    return {"current_user": current_user()}
+
+
+def require_login():
+    if current_user() is None:
+        return redirect(url_for("login", next=request.path))
+    return None
 
 
 def split_terms(value: str) -> list[str]:
@@ -312,6 +340,82 @@ def healthz() -> Response:
     return jsonify({"status": "ok", "service": "literature-push"})
 
 
+@app.get("/register")
+def register() -> str:
+    return render_template("auth.html", mode="register", error=None, next_url=request.args.get("next", "/"))
+
+
+@app.post("/register")
+def register_post() -> Response | str:
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+    next_url = request.form.get("next_url") or url_for("index")
+    if "@" not in email or len(password) < 8:
+        return render_template(
+            "auth.html",
+            mode="register",
+            error="请输入有效邮箱，并使用至少 8 位密码。",
+            next_url=next_url,
+        )
+    try:
+        user = create_user(email, generate_password_hash(password))
+    except Exception:
+        return render_template(
+            "auth.html",
+            mode="register",
+            error="该邮箱已经注册，或数据库暂时不可用。",
+            next_url=next_url,
+        )
+    session["user_id"] = user.id
+    return redirect(next_url)
+
+
+@app.get("/login")
+def login() -> str:
+    return render_template("auth.html", mode="login", error=None, next_url=request.args.get("next", "/"))
+
+
+@app.post("/login")
+def login_post() -> Response | str:
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+    next_url = request.form.get("next_url") or url_for("index")
+    record = get_user_by_email(email)
+    if record is None:
+        return render_template("auth.html", mode="login", error="邮箱或密码错误。", next_url=next_url)
+    user, password_hash = record
+    if not check_password_hash(password_hash, password):
+        return render_template("auth.html", mode="login", error="邮箱或密码错误。", next_url=next_url)
+    session["user_id"] = user.id
+    return redirect(next_url)
+
+
+@app.post("/logout")
+def logout() -> Response:
+    session.clear()
+    return redirect(url_for("index"))
+
+
+@app.get("/account")
+def account() -> Response | str:
+    login_redirect = require_login()
+    if login_redirect:
+        return login_redirect
+    user = current_user()
+    subscriptions = list_user_subscriptions(user.id)
+    return render_template("account.html", user=user, subscriptions=subscriptions)
+
+
+@app.post("/subscriptions/<int:subscription_id>/delete")
+def delete_subscription(subscription_id: int) -> Response:
+    login_redirect = require_login()
+    if login_redirect:
+        return login_redirect
+    user = current_user()
+    deactivate_user_subscription(subscription_id, user.id)
+    return redirect(url_for("account"))
+
+
 @app.get("/email-demo")
 def email_demo() -> str:
     return render_email_html(
@@ -326,7 +430,7 @@ def email_demo() -> str:
 def cron_push() -> tuple[Response, int] | Response:
     expected = os.environ.get("CRON_SECRET", "")
     actual = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-    if expected and actual != expected:
+    if not expected or actual != expected:
         return jsonify({"error": "unauthorized"}), 401
     sent = push_once(dry_run=False)
     return jsonify({"status": "ok", "emails_sent": sent})
@@ -359,13 +463,17 @@ def search() -> str:
 
 @app.post("/subscribe")
 def subscribe() -> str:
+    login_redirect = require_login()
+    if login_redirect:
+        return login_redirect
     config = form_config()
-    email = request.form.get("email", "").strip()
+    user = current_user()
+    email = request.form.get("email", "").strip() or user.email
     if "@" not in email:
         message = None
         error = "请输入有效邮箱地址。"
     else:
-        save_subscription(email, config)
+        save_subscription(email, config, user_id=user.id)
         message = f"已保存订阅：{email}。后台定时任务运行后会按当前条件推送新文献。"
         error = None
     return render_template(

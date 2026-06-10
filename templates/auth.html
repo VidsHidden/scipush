@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if mode == 'register' %}注册{% else %}登录{% endif %} - 文献推送系统</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Open Literature Push</p>
+        <h1>{% if mode == 'register' %}创建账户{% else %}登录账户{% endif %}</h1>
+      </div>
+      <a class="repo-link" href="{{ url_for('index') }}">返回首页</a>
+    </header>
+
+    <main class="auth-layout">
+      <section class="panel auth-panel">
+        {% if error %}
+          <div class="notice error">{{ error }}</div>
+        {% endif %}
+        <form method="post" action="{% if mode == 'register' %}{{ url_for('register_post') }}{% else %}{{ url_for('login_post') }}{% endif %}">
+          <input type="hidden" name="next_url" value="{{ next_url }}">
+          <label>
+            邮箱
+            <input type="email" name="email" autocomplete="email" required>
+          </label>
+          <label>
+            密码
+            <input type="password" name="password" autocomplete="{% if mode == 'register' %}new-password{% else %}current-password{% endif %}" required>
+          </label>
+          <button type="submit">{% if mode == 'register' %}注册并登录{% else %}登录{% endif %}</button>
+        </form>
+        {% if mode == 'register' %}
+          <p class="form-hint">已有账户？<a href="{{ url_for('login', next=next_url) }}">去登录</a></p>
+        {% else %}
+          <p class="form-hint">还没有账户？<a href="{{ url_for('register', next=next_url) }}">去注册</a></p>
+        {% endif %}
+      </section>
+    </main>
+  </body>
+</html>
+

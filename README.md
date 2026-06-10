@@ -114,6 +114,7 @@ SMTP_USERNAME=scipush@163.com
 SMTP_PASSWORD=你的 SMTP 授权码
 SMTP_FROM=scipush@163.com
 PUBLIC_BASE_URL=https://你的-vercel-域名
+SECRET_KEY=生成一个长随机字符串，用于登录会话
 CRON_SECRET=生成一个长随机字符串
 ```
 

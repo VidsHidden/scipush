@@ -12,7 +12,17 @@
         <p class="eyebrow">Open Literature Push</p>
         <h1>个性化文献推送系统</h1>
       </div>
-      <a class="repo-link" href="https://github.com/new" target="_blank" rel="noreferrer">Publish</a>
+      <nav class="nav-links">
+        {% if current_user %}
+          <a class="repo-link" href="{{ url_for('account') }}">我的订阅</a>
+          <form class="logout-form" method="post" action="{{ url_for('logout') }}">
+            <button type="submit">退出</button>
+          </form>
+        {% else %}
+          <a class="repo-link" href="{{ url_for('login') }}">登录</a>
+          <a class="repo-link" href="{{ url_for('register') }}">注册</a>
+        {% endif %}
+      </nav>
     </header>
 
     <main class="layout">
@@ -139,8 +149,11 @@
 
           <label>
             推送邮箱
-            <input type="email" name="email" placeholder="your_email@example.com">
+            <input type="email" name="email" value="{% if current_user %}{{ current_user.email }}{% endif %}" placeholder="your_email@example.com">
           </label>
+          {% if not current_user %}
+            <p class="form-hint">保存推送订阅需要先注册或登录；检索和下载不需要登录。</p>
+          {% endif %}
 
           <div class="actions">
             <button type="submit">检索文献</button>

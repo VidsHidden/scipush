@@ -61,6 +61,23 @@ h1 {
   text-decoration: none;
 }
 
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.logout-form {
+  display: block;
+}
+
+.logout-form button {
+  min-width: 74px;
+  padding: 8px 12px;
+  background: var(--accent-strong);
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
@@ -423,6 +440,42 @@ button + button {
   color: var(--accent-strong);
   border-color: #a8d7c8;
   background: #f1faf6;
+}
+
+.form-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.form-hint a {
+  color: var(--accent-strong);
+  font-weight: 800;
+}
+
+.auth-layout {
+  display: grid;
+  place-items: start center;
+  padding: 40px 22px;
+}
+
+.auth-panel {
+  width: min(100%, 460px);
+  padding: 24px;
+}
+
+.account-layout {
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+}
+
+.account-summary {
+  align-self: start;
+  padding: 22px;
+}
+
+.account-summary h2 {
+  font-size: 20px;
+  word-break: break-word;
 }
 
 @media (max-width: 900px) {

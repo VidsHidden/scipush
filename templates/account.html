@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>我的订阅 - 文献推送系统</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Open Literature Push</p>
+        <h1>我的订阅</h1>
+      </div>
+      <nav class="nav-links">
+        <a class="repo-link" href="{{ url_for('index') }}">新建订阅</a>
+        <form class="logout-form" method="post" action="{{ url_for('logout') }}">
+          <button type="submit">退出</button>
+        </form>
+      </nav>
+    </header>
+
+    <main class="layout account-layout">
+      <section class="panel account-summary">
+        <h2>{{ user.email }}</h2>
+        <p>这里显示当前账户保存的推送订阅。不同用户之间的订阅互相隔离。</p>
+      </section>
+
+      <section class="results">
+        {% if subscriptions|length == 0 %}
+          <div class="empty">
+            <h2>还没有订阅</h2>
+            <p>返回首页配置研究方向和关键词，然后保存推送订阅。</p>
+          </div>
+        {% else %}
+          {% for sub in subscriptions %}
+            <article class="paper">
+              <div class="paper-meta">
+                <span>{{ sub.config.profile.stage }}</span>
+                <span>{{ sub.email }}</span>
+                <span>最近 {{ sub.config.search.days_back }} 天</span>
+              </div>
+              <h3>{{ sub.config.profile.stage }} 文献推送</h3>
+              <p class="authors">检索式：{{ sub.config.search.pubmed_query }}</p>
+              <form method="post" action="{{ url_for('delete_subscription', subscription_id=sub.id) }}">
+                <button type="submit">停用该订阅</button>
+              </form>
+            </article>
+          {% endfor %}
+        {% endif %}
+      </section>
+    </main>
+  </body>
+</html>
+
