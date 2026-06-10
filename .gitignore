@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+config.toml
+data/*.sqlite3
+reports/*.md
+reports/*.html
+logs/*.log
+.vercel/

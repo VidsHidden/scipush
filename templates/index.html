@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>文献推送系统</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Open Literature Push</p>
+        <h1>个性化文献推送系统</h1>
+      </div>
+      <a class="repo-link" href="https://github.com/new" target="_blank" rel="noreferrer">Publish</a>
+    </header>
+
+    <main class="layout">
+      <section class="panel search-panel">
+        <form method="post" action="/search">
+          <div class="field-row">
+            <label>
+              研究领域/专业
+              <div class="combo-box">
+                <input id="research-area" name="research_area" value="{{ ui.research_area }}" autocomplete="off" aria-controls="research-area-options" aria-expanded="false">
+                <button class="combo-toggle" type="button" aria-label="展开研究领域列表">▾</button>
+                <div id="research-area-options" class="combo-options" role="listbox" hidden></div>
+              </div>
+            </label>
+            <label>
+              最近天数
+              <input type="number" min="1" max="60" name="days_back" value="{{ defaults.search.days_back }}">
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label>
+              最大检索数
+              <input type="number" min="5" max="200" name="max_results" value="{{ defaults.search.max_results }}">
+            </label>
+            <label>
+              推送篇数
+              <input type="number" min="3" max="50" name="top_n" value="{{ defaults.report.top_n }}">
+            </label>
+          </div>
+
+          <details class="dropdown-panel" open>
+            <summary>研究兴趣与关键词</summary>
+            <div id="field-options" class="dropdown-body">
+              {% for group, terms in field_options.items() %}
+                <div class="option-group" data-group>
+                  <div class="group-title-row">
+                    <div class="group-title">{{ group }}</div>
+                    <label class="select-all">
+                      <input type="checkbox" data-select-all>
+                      <span>全选</span>
+                    </label>
+                  </div>
+                  <div class="check-grid">
+                    {% for term in terms %}
+                      <label class="check-card">
+                        <input
+                          type="checkbox"
+                          name="selected_terms"
+                          value="{{ term }}"
+                          {% if term in ui.selected_terms %}checked{% endif %}
+                        >
+                        <span>{{ term }}</span>
+                      </label>
+                    {% endfor %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </details>
+
+          <label>
+            自定义关键词
+            <input name="custom_keywords" value="{{ ui.custom_keywords }}" placeholder="例如：phase separation, inflammasome, organoid">
+          </label>
+
+          <details class="dropdown-panel" open>
+            <summary>文章体裁</summary>
+            <div class="dropdown-body">
+            <div class="check-grid compact">
+              {% for label, value in article_types.items() %}
+                <label class="check-card">
+                  <input
+                    type="checkbox"
+                    name="article_types"
+                    value="{{ value }}"
+                    {% if value in ui.article_types %}checked{% endif %}
+                  >
+                  <span>{{ label }}</span>
+                </label>
+              {% endfor %}
+            </div>
+            </div>
+          </details>
+
+          <details class="dropdown-panel">
+            <summary>期刊筛选</summary>
+            <div class="dropdown-body">
+            {% for group, journals in journal_options.items() %}
+              <div class="option-group" data-group>
+                <div class="group-title-row">
+                  <div class="group-title">{{ group }}</div>
+                  <label class="select-all">
+                    <input type="checkbox" data-select-all>
+                    <span>全选</span>
+                  </label>
+                </div>
+                <div class="check-grid">
+                  {% for journal in journals %}
+                    <label class="check-card">
+                      <input
+                        type="checkbox"
+                        name="selected_journals"
+                        value="{{ journal }}"
+                        {% if journal in ui.selected_journals %}checked{% endif %}
+                      >
+                      <span>{{ journal }}</span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+            <label class="inline-field">
+              自定义感兴趣期刊
+              <input name="custom_journals" value="{{ ui.custom_journals }}" placeholder="例如：eLife, EMBO Reports, Journal of Cell Science">
+            </label>
+            </div>
+          </details>
+
+          <details class="query-preview">
+            <summary>查看后台生成的 PubMed 检索式</summary>
+            <pre>{{ defaults.search.pubmed_query }}</pre>
+          </details>
+
+          <label>
+            推送邮箱
+            <input type="email" name="email" placeholder="your_email@example.com">
+          </label>
+
+          <div class="actions">
+            <button type="submit">检索文献</button>
+            <button type="submit" formaction="/download">下载 Markdown</button>
+            <button type="submit" formaction="/subscribe">保存推送订阅</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="results">
+        {% if message %}
+          <div class="notice success">{{ message }}</div>
+        {% endif %}
+
+        {% if error %}
+          <div class="notice error">{{ error }}</div>
+        {% endif %}
+
+        {% if papers is none %}
+          <div class="empty">
+            <h2>输入研究方向后开始检索</h2>
+            <p>系统会从 PubMed 拉取近期论文，按你的关键词偏好打分排序，适合作为每日或每周文献入口。</p>
+          </div>
+        {% elif papers|length == 0 %}
+          <div class="empty">
+            <h2>没有找到匹配文献</h2>
+            <p>可以放宽检索式、增加最近天数，或减少 AND 条件。</p>
+          </div>
+        {% else %}
+          <div class="result-header">
+            <h2>检索结果</h2>
+            <span>{{ papers|length }} 篇</span>
+          </div>
+
+          {% for paper in papers %}
+            <article class="paper">
+              <div class="paper-meta">
+                <span>Score {{ paper.score }}</span>
+                <span>{{ paper.journal }}</span>
+                <span>{{ paper.pub_date }}</span>
+              </div>
+              <h3><a href="{{ paper.url }}" target="_blank" rel="noreferrer">{{ paper.title }}</a></h3>
+              <p class="authors">{{ paper.authors }}</p>
+              <p>{{ paper.abstract[:520] }}{% if paper.abstract|length > 520 %}...{% endif %}</p>
+              <div class="tags">
+                {% for reason in paper.reasons %}
+                  <span>{{ reason }}</span>
+                {% endfor %}
+              </div>
+            </article>
+          {% endfor %}
+        {% endif %}
+      </section>
+    </main>
+    <script>
+      const fieldPresets = {{ field_presets | tojson }};
+      const selectedTerms = new Set({{ ui.selected_terms | tojson }});
+      const researchAreaInput = document.querySelector("#research-area");
+      const comboOptions = document.querySelector("#research-area-options");
+      const comboToggle = document.querySelector(".combo-toggle");
+      const researchAreas = Object.keys(fieldPresets);
+
+      function checkboxCard(name, value, checked) {
+        const label = document.createElement("label");
+        label.className = "check-card";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.name = name;
+        input.value = value;
+        input.checked = checked;
+        const span = document.createElement("span");
+        span.textContent = value;
+        label.append(input, span);
+        return label;
+      }
+
+      function updateSelectAll(group) {
+        const boxes = [...group.querySelectorAll('input[type="checkbox"][name]')];
+        const all = group.querySelector("[data-select-all]");
+        if (!all || boxes.length === 0) return;
+        all.checked = boxes.every((box) => box.checked);
+        all.indeterminate = boxes.some((box) => box.checked) && !all.checked;
+      }
+
+      function wireSelectAll(scope = document) {
+        scope.querySelectorAll("[data-group]").forEach((group) => {
+          const all = group.querySelector("[data-select-all]");
+          const boxes = [...group.querySelectorAll('input[type="checkbox"][name]')];
+          if (!all) return;
+          all.addEventListener("change", () => {
+            boxes.forEach((box) => {
+              box.checked = all.checked;
+              if (box.name === "selected_terms") {
+                all.checked ? selectedTerms.add(box.value) : selectedTerms.delete(box.value);
+              }
+            });
+            updateSelectAll(group);
+          });
+          boxes.forEach((box) => {
+            box.addEventListener("change", () => {
+              if (box.name === "selected_terms") {
+                box.checked ? selectedTerms.add(box.value) : selectedTerms.delete(box.value);
+              }
+              updateSelectAll(group);
+            });
+          });
+          updateSelectAll(group);
+        });
+      }
+
+      function renderFieldOptions(area) {
+        const preset = fieldPresets[area];
+        if (!preset) return;
+        const container = document.querySelector("#field-options");
+        container.innerHTML = "";
+        Object.entries(preset).forEach(([groupName, terms]) => {
+          const group = document.createElement("div");
+          group.className = "option-group";
+          group.dataset.group = "";
+          const header = document.createElement("div");
+          header.className = "group-title-row";
+          const title = document.createElement("div");
+          title.className = "group-title";
+          title.textContent = groupName;
+          const selectAll = document.createElement("label");
+          selectAll.className = "select-all";
+          selectAll.innerHTML = '<input type="checkbox" data-select-all><span>全选</span>';
+          header.append(title, selectAll);
+          const grid = document.createElement("div");
+          grid.className = "check-grid";
+          terms.forEach((term) => grid.append(checkboxCard("selected_terms", term, selectedTerms.has(term))));
+          group.append(header, grid);
+          container.append(group);
+        });
+        wireSelectAll(container);
+      }
+
+      function matchingResearchAreas(query) {
+        const normalized = query.trim().toLowerCase();
+        if (!normalized) return researchAreas;
+        return researchAreas.filter((area) => area.toLowerCase().includes(normalized));
+      }
+
+      function renderResearchAreaMenu(query = researchAreaInput.value) {
+        const matches = matchingResearchAreas(query);
+        comboOptions.innerHTML = "";
+        matches.forEach((area) => {
+          const option = document.createElement("button");
+          option.type = "button";
+          option.className = "combo-option";
+          option.role = "option";
+          option.textContent = area;
+          option.addEventListener("mousedown", (event) => {
+            event.preventDefault();
+            researchAreaInput.value = area;
+            hideResearchAreaMenu();
+            renderFieldOptions(area);
+          });
+          comboOptions.append(option);
+        });
+        comboOptions.hidden = matches.length === 0;
+        researchAreaInput.setAttribute("aria-expanded", String(matches.length > 0));
+      }
+
+      function hideResearchAreaMenu() {
+        comboOptions.hidden = true;
+        researchAreaInput.setAttribute("aria-expanded", "false");
+      }
+
+      researchAreaInput.addEventListener("focus", () => {
+        renderResearchAreaMenu();
+      });
+      researchAreaInput.addEventListener("input", (event) => {
+        const value = event.target.value.trim();
+        renderResearchAreaMenu(value);
+        renderFieldOptions(value);
+      });
+      researchAreaInput.addEventListener("blur", () => {
+        window.setTimeout(hideResearchAreaMenu, 120);
+      });
+      comboToggle.addEventListener("click", () => {
+        if (comboOptions.hidden) {
+          researchAreaInput.focus();
+          renderResearchAreaMenu("");
+        } else {
+          hideResearchAreaMenu();
+        }
+      });
+      wireSelectAll();
+    </script>
+  </body>
+</html>
