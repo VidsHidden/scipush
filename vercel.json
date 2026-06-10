@@ -5,11 +5,5 @@
       "source": "/(.*)",
       "destination": "/api/index"
     }
-  ],
-  "crons": [
-    {
-      "path": "/api/cron/push",
-      "schedule": "0 * * * *"
-    }
   ]
 }

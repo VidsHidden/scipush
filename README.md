@@ -80,16 +80,19 @@ python literature_push.py --config config.toml --dry-run
 - `vercel.json`：路由和 Cron 配置
 - `/api/cron/push`：定时推送入口
 
-`vercel.json` 中的 Cron 每小时唤醒一次 worker：
+Hobby 计划下建议不要使用 Vercel Cron 做每小时任务。项目改为：
 
-```json
-{
-  "path": "/api/cron/push",
-  "schedule": "0 * * * *"
-}
+- Vercel：部署网站和 `/api/cron/push` 推送接口
+- GitHub Actions：每小时调用一次 `/api/cron/push`
+
+`.github/workflows/cron-push.yml` 中的计划任务：
+
+```yaml
+schedule:
+  - cron: "0 * * * *"
 ```
 
-Vercel Cron 使用 UTC 时间。系统不会每小时都给用户发邮件，而是由每个订阅自己的设置决定是否到点发送。用户可以设置：
+系统不会每小时都给用户发邮件，而是由每个订阅自己的设置决定是否到点发送。用户可以设置：
 
 - 每天
 - 工作日
@@ -98,6 +101,24 @@ Vercel Cron 使用 UTC 时间。系统不会每小时都给用户发邮件，而
 - 推送时间，按 `Asia/Shanghai` 解释
 
 如果用户设置 `08:30`，由于 Cron 每小时触发，通常会在 `09:00` 这一轮补发，不会在 `08:00` 提前发送。
+
+#### GitHub Actions 定时推送配置
+
+在 GitHub 仓库 `Settings → Secrets and variables → Actions` 中添加：
+
+Repository secret:
+
+```text
+SCIPUSH_CRON_SECRET=和 Vercel 环境变量 CRON_SECRET 完全相同的值
+```
+
+Repository variable:
+
+```text
+SCIPUSH_CRON_URL=https://scipush.vercel.app/api/cron/push
+```
+
+也可以在 Actions 页面手动运行 `Scheduled literature push`，用于立即测试定时入口。
 
 #### 1. 配置数据库
 
