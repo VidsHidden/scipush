@@ -179,6 +179,7 @@ label {
 
 input,
 textarea,
+select,
 button {
   width: 100%;
   border-radius: 6px;
@@ -317,7 +318,8 @@ legend {
 }
 
 input,
-textarea {
+textarea,
+select {
   border: 1px solid var(--line);
   padding: 10px 12px;
   color: var(--ink);
@@ -476,6 +478,27 @@ button + button {
 .account-summary h2 {
   font-size: 20px;
   word-break: break-word;
+}
+
+.schedule-form {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.subscription-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.subscription-actions form {
+  display: block;
+}
+
+.subscription-actions button {
+  min-height: 42px;
 }
 
 @media (max-width: 900px) {

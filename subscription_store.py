@@ -70,6 +70,15 @@ def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS subscription_push_runs (
+            subscription_id INTEGER PRIMARY KEY,
+            last_run_key TEXT NOT NULL,
+            last_run_utc TEXT NOT NULL
+        )
+        """
+    )
     ensure_sqlite_columns(conn)
     return conn
 
@@ -119,6 +128,15 @@ def ensure_pg_schema() -> None:
                 pmid TEXT NOT NULL,
                 first_seen_utc TEXT NOT NULL,
                 PRIMARY KEY (subscription_id, pmid)
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS subscription_push_runs (
+                subscription_id INTEGER PRIMARY KEY,
+                last_run_key TEXT NOT NULL,
+                last_run_utc TEXT NOT NULL
             )
             """
         )
@@ -274,6 +292,59 @@ def list_user_subscriptions(user_id: int) -> list[Subscription]:
     return rows_to_subscriptions(rows)
 
 
+def get_user_subscription(subscription_id: int, user_id: int) -> Subscription | None:
+    if database_url():
+        ensure_pg_schema()
+        with pg_connect() as conn:
+            row = conn.execute(
+                """
+                SELECT id, email, token, config_json, user_id
+                FROM subscriptions
+                WHERE active = 1 AND id = %s AND user_id = %s
+                """,
+                (subscription_id, user_id),
+            ).fetchone()
+    else:
+        with connect() as conn:
+            row = conn.execute(
+                """
+                SELECT id, email, token, config_json, user_id
+                FROM subscriptions
+                WHERE active = 1 AND id = ? AND user_id = ?
+                """,
+                (subscription_id, user_id),
+            ).fetchone()
+    if row is None:
+        return None
+    return rows_to_subscriptions([row])[0]
+
+
+def update_user_subscription(subscription_id: int, user_id: int, email: str, config: dict) -> bool:
+    config_json = json.dumps(config, ensure_ascii=False)
+    if database_url():
+        ensure_pg_schema()
+        with pg_connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE subscriptions
+                SET email = %s, config_json = %s
+                WHERE id = %s AND user_id = %s AND active = 1
+                """,
+                (email, config_json, subscription_id, user_id),
+            )
+            return cur.rowcount > 0
+    with connect() as conn:
+        cur = conn.execute(
+            """
+            UPDATE subscriptions
+            SET email = ?, config_json = ?
+            WHERE id = ? AND user_id = ? AND active = 1
+            """,
+            (email, config_json, subscription_id, user_id),
+        )
+        return cur.rowcount > 0
+
+
 def deactivate_user_subscription(subscription_id: int, user_id: int) -> bool:
     if database_url():
         ensure_pg_schema()
@@ -289,6 +360,50 @@ def deactivate_user_subscription(subscription_id: int, user_id: int) -> bool:
             (subscription_id, user_id),
         )
         return cur.rowcount > 0
+
+
+def get_last_run_key(subscription_id: int) -> str | None:
+    if database_url():
+        ensure_pg_schema()
+        with pg_connect() as conn:
+            row = conn.execute(
+                "SELECT last_run_key FROM subscription_push_runs WHERE subscription_id = %s",
+                (subscription_id,),
+            ).fetchone()
+    else:
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT last_run_key FROM subscription_push_runs WHERE subscription_id = ?",
+                (subscription_id,),
+            ).fetchone()
+    return row[0] if row else None
+
+
+def record_push_run(subscription_id: int, run_key: str) -> None:
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    if database_url():
+        ensure_pg_schema()
+        with pg_connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO subscription_push_runs (subscription_id, last_run_key, last_run_utc)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (subscription_id)
+                DO UPDATE SET last_run_key = EXCLUDED.last_run_key, last_run_utc = EXCLUDED.last_run_utc
+                """,
+                (subscription_id, run_key, now),
+            )
+        return
+    with connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO subscription_push_runs (subscription_id, last_run_key, last_run_utc)
+            VALUES (?, ?, ?)
+            ON CONFLICT(subscription_id)
+            DO UPDATE SET last_run_key = excluded.last_run_key, last_run_utc = excluded.last_run_utc
+            """,
+            (subscription_id, run_key, now),
+        )
 
 
 def unseen_pmids(subscription_id: int, pmids: list[str]) -> list[str]:

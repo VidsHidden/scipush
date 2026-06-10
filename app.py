@@ -10,14 +10,16 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from demo_email import DEMO_CONFIG, demo_papers
 from email_renderer import render_email_html
 from literature_push import fetch_pubmed_details, render_markdown, score_paper, search_pubmed
-from push_worker import push_once
+from push_worker import push_once, push_subscription
 from subscription_store import (
     create_user,
     deactivate_user_subscription,
+    get_user_subscription,
     get_user_by_email,
     get_user_by_id,
     list_user_subscriptions,
     save_subscription,
+    update_user_subscription,
     unsubscribe as deactivate_subscription,
 )
 
@@ -276,6 +278,12 @@ def form_config() -> dict:
     config["ranking"]["must_have"] = [research_area, *selected_terms, *custom_keywords]
     config["ranking"]["nice_to_have"] = selected_journals
     config["ranking"]["avoid"] = DEFAULT_AVOID_TERMS
+    config["push"] = {
+        "frequency": request.form.get("push_frequency", "daily"),
+        "time": request.form.get("push_time", "08:30"),
+        "weekday": request.form.get("push_weekday", "1"),
+        "timezone": "Asia/Shanghai",
+    }
     config["ui"] = {
         "research_area": research_area,
         "selected_terms": selected_terms,
@@ -283,6 +291,9 @@ def form_config() -> dict:
         "article_types": article_types,
         "selected_journals": selected_journals,
         "custom_journals": request.form.get("custom_journals", "").strip(),
+        "push_frequency": config["push"]["frequency"],
+        "push_time": config["push"]["time"],
+        "push_weekday": config["push"]["weekday"],
     }
     return config
 
@@ -327,6 +338,9 @@ def index() -> str:
             "article_types": [ARTICLE_TYPES["研究论文"], ARTICLE_TYPES["综述"]],
             "selected_journals": [],
             "custom_journals": "",
+            "push_frequency": "daily",
+            "push_time": "08:30",
+            "push_weekday": "1",
         },
         papers=None,
         markdown=None,
@@ -404,6 +418,45 @@ def account() -> Response | str:
     user = current_user()
     subscriptions = list_user_subscriptions(user.id)
     return render_template("account.html", user=user, subscriptions=subscriptions)
+
+
+@app.post("/subscriptions/<int:subscription_id>/schedule")
+def update_subscription_schedule(subscription_id: int) -> Response:
+    login_redirect = require_login()
+    if login_redirect:
+        return login_redirect
+    user = current_user()
+    subscription = get_user_subscription(subscription_id, user.id)
+    if subscription is None:
+        return redirect(url_for("account"))
+    config = subscription.config
+    config["push"] = {
+        "frequency": request.form.get("push_frequency", "daily"),
+        "time": request.form.get("push_time", "08:30"),
+        "weekday": request.form.get("push_weekday", "1"),
+        "timezone": "Asia/Shanghai",
+    }
+    email = request.form.get("email", subscription.email).strip() or subscription.email
+    update_user_subscription(subscription_id, user.id, email, config)
+    return redirect(url_for("account"))
+
+
+@app.post("/subscriptions/<int:subscription_id>/test")
+def test_subscription_push(subscription_id: int) -> Response:
+    login_redirect = require_login()
+    if login_redirect:
+        return login_redirect
+    user = current_user()
+    subscription = get_user_subscription(subscription_id, user.id)
+    if subscription is not None:
+        push_subscription(
+            subscription,
+            dry_run=False,
+            force=True,
+            mark_delivered=False,
+            respect_seen=False,
+        )
+    return redirect(url_for("account"))
 
 
 @app.post("/subscriptions/<int:subscription_id>/delete")

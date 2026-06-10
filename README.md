@@ -80,16 +80,24 @@ python literature_push.py --config config.toml --dry-run
 - `vercel.json`：路由和 Cron 配置
 - `/api/cron/push`：定时推送入口
 
-`vercel.json` 中的 Cron：
+`vercel.json` 中的 Cron 每小时唤醒一次 worker：
 
 ```json
 {
   "path": "/api/cron/push",
-  "schedule": "30 0 * * *"
+  "schedule": "0 * * * *"
 }
 ```
 
-Vercel Cron 使用 UTC 时间，`00:30 UTC` 对应北京时间 `08:30`。
+Vercel Cron 使用 UTC 时间。系统不会每小时都给用户发邮件，而是由每个订阅自己的设置决定是否到点发送。用户可以设置：
+
+- 每天
+- 工作日
+- 每周
+- 暂停
+- 推送时间，按 `Asia/Shanghai` 解释
+
+如果用户设置 `08:30`，由于 Cron 每小时触发，通常会在 `09:00` 这一轮补发，不会在 `08:00` 提前发送。
 
 #### 1. 配置数据库
 
@@ -226,6 +234,8 @@ python push_worker.py --dry-run
 ```powershell
 python push_worker.py
 ```
+
+登录后也可以在“我的订阅”中点击“立即测试推送”。测试推送会发送当前订阅匹配结果，但不会写入正式去重记录，不影响下一次正常定时推送。
 
 ### 预览邮件样式
 
