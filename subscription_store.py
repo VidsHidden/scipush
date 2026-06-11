@@ -443,15 +443,16 @@ def mark_seen(subscription_id: int, pmids: list[str]) -> None:
     if database_url():
         ensure_pg_schema()
         with pg_connect() as conn:
-            conn.executemany(
-                """
-                INSERT INTO subscription_seen_papers
-                (subscription_id, pmid, first_seen_utc)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (subscription_id, pmid) DO NOTHING
-                """,
-                [(subscription_id, pmid, now) for pmid in pmids],
-            )
+            with conn.cursor() as cur:
+                cur.executemany(
+                    """
+                    INSERT INTO subscription_seen_papers
+                    (subscription_id, pmid, first_seen_utc)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (subscription_id, pmid) DO NOTHING
+                    """,
+                    [(subscription_id, pmid, now) for pmid in pmids],
+                )
         return
     with connect() as conn:
         conn.executemany(
