@@ -244,6 +244,60 @@ http://127.0.0.1:8000
 
 设置后重新打开 PowerShell。
 
+### 免费试水 AI 翻译
+
+默认 AI provider 是 Gemini。先在 `.env` 里加入：
+
+```env
+AI_TRANSLATION_PROVIDER=gemini
+AI_TRANSLATION_MODEL=gemini-2.5-flash-lite
+AI_TRANSLATION_API_KEY=你的 Gemini API Key
+AI_TRANSLATION_ENABLED=true
+
+AI_SUMMARY_PROVIDER=gemini
+AI_SUMMARY_MODEL=gemini-2.5-flash-lite
+AI_SUMMARY_API_KEY=你的 Gemini API Key
+AI_PUSH_SUMMARY_ENABLED=false
+```
+
+保存订阅时可选择目标语言，并勾选“双语标题和摘要”。系统会缓存每篇 PMID 的译文；API 不可用时仍会发送英文原文。若要试用推送小结，把订阅中的“生成 AI 推送小结”勾上，并将 `AI_PUSH_SUMMARY_ENABLED=true`。
+
+如果翻译和小结暂时共用同一个 API，也可以继续使用旧变量作为 fallback：
+
+```env
+AI_PROVIDER=gemini
+AI_MODEL=gemini-2.5-flash-lite
+AI_API_KEY=你的 Gemini API Key
+```
+
+### 接入 DeepSeek
+
+DeepSeek 兼容 OpenAI Chat Completions。可以只把小结切到 DeepSeek：
+
+```env
+AI_SUMMARY_PROVIDER=deepseek
+AI_SUMMARY_MODEL=deepseek-v4-flash
+AI_SUMMARY_API_KEY=你的 DeepSeek API Key
+AI_SUMMARY_BASE_URL=https://api.deepseek.com
+AI_PUSH_SUMMARY_ENABLED=true
+```
+
+也可以把翻译切到 DeepSeek：
+
+```env
+AI_TRANSLATION_PROVIDER=deepseek
+AI_TRANSLATION_MODEL=deepseek-v4-flash
+AI_TRANSLATION_API_KEY=你的 DeepSeek API Key
+AI_TRANSLATION_BASE_URL=https://api.deepseek.com
+AI_TRANSLATION_ENABLED=true
+```
+
+`AI_*_BASE_URL` 对 DeepSeek 可省略，默认就是 `https://api.deepseek.com`。如果两个功能共用同一个 DeepSeek Key，也可以只设置一次：
+
+```env
+DEEPSEEK_API_KEY=你的 DeepSeek API Key
+```
+
 ### 手动测试推送
 
 ```powershell

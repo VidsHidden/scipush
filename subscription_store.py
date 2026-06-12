@@ -79,6 +79,22 @@ def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS paper_translations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            pmid TEXT NOT NULL,
+            source_hash TEXT NOT NULL,
+            target_language TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            translated_title TEXT NOT NULL,
+            translated_abstract TEXT NOT NULL,
+            created_at_utc TEXT NOT NULL,
+            UNIQUE (pmid, source_hash, target_language, provider, model)
+        )
+        """
+    )
     ensure_sqlite_columns(conn)
     return conn
 
@@ -137,6 +153,22 @@ def ensure_pg_schema() -> None:
                 subscription_id INTEGER PRIMARY KEY,
                 last_run_key TEXT NOT NULL,
                 last_run_utc TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS paper_translations (
+                id SERIAL PRIMARY KEY,
+                pmid TEXT NOT NULL,
+                source_hash TEXT NOT NULL,
+                target_language TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                translated_title TEXT NOT NULL,
+                translated_abstract TEXT NOT NULL,
+                created_at_utc TEXT NOT NULL,
+                UNIQUE (pmid, source_hash, target_language, provider, model)
             )
             """
         )
@@ -462,6 +494,110 @@ def mark_seen(subscription_id: int, pmids: list[str]) -> None:
             VALUES (?, ?, ?)
             """,
             [(subscription_id, pmid, now) for pmid in pmids],
+        )
+
+
+def get_cached_translation(
+    pmid: str,
+    source_hash: str,
+    target_language: str,
+    provider: str,
+    model: str,
+) -> tuple[str, str] | None:
+    if database_url():
+        ensure_pg_schema()
+        with pg_connect() as conn:
+            row = conn.execute(
+                """
+                SELECT translated_title, translated_abstract
+                FROM paper_translations
+                WHERE pmid = %s
+                  AND source_hash = %s
+                  AND target_language = %s
+                  AND provider = %s
+                  AND model = %s
+                """,
+                (pmid, source_hash, target_language, provider, model),
+            ).fetchone()
+    else:
+        with connect() as conn:
+            row = conn.execute(
+                """
+                SELECT translated_title, translated_abstract
+                FROM paper_translations
+                WHERE pmid = ?
+                  AND source_hash = ?
+                  AND target_language = ?
+                  AND provider = ?
+                  AND model = ?
+                """,
+                (pmid, source_hash, target_language, provider, model),
+            ).fetchone()
+    if row is None:
+        return None
+    return row[0], row[1]
+
+
+def save_cached_translation(
+    pmid: str,
+    source_hash: str,
+    target_language: str,
+    provider: str,
+    model: str,
+    translated_title: str,
+    translated_abstract: str,
+) -> None:
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    if database_url():
+        ensure_pg_schema()
+        with pg_connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO paper_translations
+                    (pmid, source_hash, target_language, provider, model,
+                     translated_title, translated_abstract, created_at_utc)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (pmid, source_hash, target_language, provider, model)
+                DO UPDATE SET
+                    translated_title = EXCLUDED.translated_title,
+                    translated_abstract = EXCLUDED.translated_abstract,
+                    created_at_utc = EXCLUDED.created_at_utc
+                """,
+                (
+                    pmid,
+                    source_hash,
+                    target_language,
+                    provider,
+                    model,
+                    translated_title,
+                    translated_abstract,
+                    now,
+                ),
+            )
+        return
+    with connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO paper_translations
+                (pmid, source_hash, target_language, provider, model,
+                 translated_title, translated_abstract, created_at_utc)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(pmid, source_hash, target_language, provider, model)
+            DO UPDATE SET
+                translated_title = excluded.translated_title,
+                translated_abstract = excluded.translated_abstract,
+                created_at_utc = excluded.created_at_utc
+            """,
+            (
+                pmid,
+                source_hash,
+                target_language,
+                provider,
+                model,
+                translated_title,
+                translated_abstract,
+                now,
+            ),
         )
 
 

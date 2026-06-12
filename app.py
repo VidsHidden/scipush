@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from demo_email import DEMO_CONFIG, demo_papers
+from demo_email import DEMO_CONFIG, DEMO_PUSH_SUMMARY, demo_papers
 from email_renderer import render_email_html
 from literature_push import fetch_pubmed_details, render_markdown, score_paper, search_pubmed
 from push_worker import push_once, push_subscription
@@ -67,6 +67,8 @@ DEFAULT_CONFIG = {
         "avoid": ["protocol only", "case report", "conference abstract"],
     },
     "report": {"top_n": 12, "output_dir": "reports", "database_path": "data/literature_push.sqlite3"},
+    "language": {"target": "zh-CN", "bilingual": True},
+    "ai": {"summary_enabled": False},
 }
 
 
@@ -188,6 +190,16 @@ DEFAULT_SELECTED_TERMS = [
 
 DEFAULT_AVOID_TERMS = ["protocol only", "case report", "conference abstract"]
 
+LANGUAGE_OPTIONS = {
+    "中文": "zh-CN",
+    "英文": "en",
+    "日文": "ja",
+    "韩文": "ko",
+    "法文": "fr",
+    "德文": "de",
+    "西班牙文": "es",
+}
+
 
 def current_user():
     user_id = session.get("user_id")
@@ -284,6 +296,13 @@ def form_config() -> dict:
         "weekday": request.form.get("push_weekday", "1"),
         "timezone": "Asia/Shanghai",
     }
+    config["language"] = {
+        "target": request.form.get("target_language", "zh-CN"),
+        "bilingual": "bilingual" in request.form,
+    }
+    config["ai"] = {
+        "summary_enabled": request.form.get("summary_enabled") == "on",
+    }
     config["ui"] = {
         "research_area": research_area,
         "selected_terms": selected_terms,
@@ -294,6 +313,9 @@ def form_config() -> dict:
         "push_frequency": config["push"]["frequency"],
         "push_time": config["push"]["time"],
         "push_weekday": config["push"]["weekday"],
+        "target_language": config["language"]["target"],
+        "bilingual": config["language"]["bilingual"],
+        "summary_enabled": config["ai"]["summary_enabled"],
     }
     return config
 
@@ -331,6 +353,7 @@ def index() -> str:
         field_options=field_options_for(DEFAULT_CONFIG["profile"]["stage"]),
         article_types=ARTICLE_TYPES,
         journal_options=JOURNAL_OPTIONS,
+        language_options=LANGUAGE_OPTIONS,
         ui={
             "research_area": DEFAULT_CONFIG["profile"]["stage"],
             "selected_terms": DEFAULT_SELECTED_TERMS,
@@ -341,6 +364,9 @@ def index() -> str:
             "push_frequency": "daily",
             "push_time": "08:30",
             "push_weekday": "1",
+            "target_language": "zh-CN",
+            "bilingual": True,
+            "summary_enabled": False,
         },
         papers=None,
         markdown=None,
@@ -417,7 +443,12 @@ def account() -> Response | str:
         return login_redirect
     user = current_user()
     subscriptions = list_user_subscriptions(user.id)
-    return render_template("account.html", user=user, subscriptions=subscriptions)
+    return render_template(
+        "account.html",
+        user=user,
+        subscriptions=subscriptions,
+        language_options=LANGUAGE_OPTIONS,
+    )
 
 
 @app.post("/subscriptions/<int:subscription_id>/schedule")
@@ -435,6 +466,15 @@ def update_subscription_schedule(subscription_id: int) -> Response:
         "time": request.form.get("push_time", "08:30"),
         "weekday": request.form.get("push_weekday", "1"),
         "timezone": "Asia/Shanghai",
+    }
+    config["language"] = {
+        **config.get("language", {"target": "zh-CN", "bilingual": True}),
+        "target": request.form.get("target_language", config.get("language", {}).get("target", "zh-CN")),
+        "bilingual": request.form.get("bilingual", "off") == "on",
+    }
+    config["ai"] = {
+        **config.get("ai", {"summary_enabled": False}),
+        "summary_enabled": request.form.get("summary_enabled") == "on",
     }
     email = request.form.get("email", subscription.email).strip() or subscription.email
     update_user_subscription(subscription_id, user.id, email, config)
@@ -476,6 +516,7 @@ def email_demo() -> str:
         DEMO_CONFIG,
         datetime.now(timezone.utc),
         "http://127.0.0.1:5000/unsubscribe/demo-token",
+        DEMO_PUSH_SUMMARY,
     )
 
 
@@ -506,6 +547,7 @@ def search() -> str:
         field_options=field_options_for(config["ui"]["research_area"]),
         article_types=ARTICLE_TYPES,
         journal_options=JOURNAL_OPTIONS,
+        language_options=LANGUAGE_OPTIONS,
         ui=config["ui"],
         papers=papers,
         markdown=markdown,
@@ -536,6 +578,7 @@ def subscribe() -> str:
         field_options=field_options_for(config["ui"]["research_area"]),
         article_types=ARTICLE_TYPES,
         journal_options=JOURNAL_OPTIONS,
+        language_options=LANGUAGE_OPTIONS,
         ui=config["ui"],
         papers=None,
         markdown=None,

@@ -152,6 +152,30 @@
             <input type="email" name="email" value="{% if current_user %}{{ current_user.email }}{% endif %}" placeholder="your_email@example.com">
           </label>
 
+          <details class="dropdown-panel" open>
+            <summary>翻译与 AI 输出</summary>
+            <div class="dropdown-body">
+              <div class="field-row">
+                <label>
+                  目标语言
+                  <select name="target_language">
+                    {% for label, value in language_options.items() %}
+                      <option value="{{ value }}" {% if ui.target_language == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </label>
+                <label class="check-card inline-check">
+                  <input type="checkbox" name="bilingual" {% if ui.bilingual %}checked{% endif %}>
+                  <span>推送中显示双语标题和摘要</span>
+                </label>
+              </div>
+              <label class="check-card inline-check">
+                <input type="checkbox" name="summary_enabled" {% if ui.summary_enabled %}checked{% endif %}>
+                <span>生成 AI 推送小结（需服务端开启 AI_PUSH_SUMMARY_ENABLED）</span>
+              </label>
+            </div>
+          </details>
+
           <div class="field-row">
             <label>
               推送频次

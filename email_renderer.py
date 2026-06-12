@@ -1,35 +1,9 @@
 from __future__ import annotations
 
 import html
-from dataclasses import replace
 from datetime import datetime
 
 from literature_push import Paper, short_summary
-
-
-def summarize_zh_placeholder(paper: Paper) -> str:
-    """Temporary Chinese digest until a real translation/summarization backend is connected."""
-    if not paper.abstract:
-        return "PubMed 未提供摘要，建议打开原文页面查看详情。"
-    return (
-        "中文摘要待自动翻译模块生成。当前版本保留英文摘要，并预留中文摘要区域；"
-        "后续可接入 OpenAI、DeepL 或本地模型生成中文解读。"
-    )
-
-
-def paper_with_demo_chinese(paper: Paper, chinese_abstract: str) -> Paper:
-    return replace(paper, abstract=paper.abstract, reasons=(*paper.reasons, f"中文摘要：{chinese_abstract}"))
-
-
-def reason_without_chinese(reasons: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(reason for reason in reasons if not reason.startswith("中文摘要："))
-
-
-def chinese_from_reasons(paper: Paper) -> str:
-    for reason in paper.reasons:
-        if reason.startswith("中文摘要："):
-            return reason.removeprefix("中文摘要：")
-    return summarize_zh_placeholder(paper)
 
 
 def render_email_html(
@@ -37,11 +11,17 @@ def render_email_html(
     config: dict,
     generated_at: datetime,
     unsubscribe_url: str | None = None,
+    push_summary: str = "",
 ) -> str:
     profile = config["profile"]
     search = config["search"]
     query = " ".join(search["pubmed_query"].split())
-    paper_cards = "\n".join(render_paper_card(idx, paper) for idx, paper in enumerate(papers, start=1))
+    bilingual = config.get("language", {}).get("bilingual", True)
+    paper_cards = "\n".join(
+        render_paper_card(idx, paper, bilingual=bilingual)
+        for idx, paper in enumerate(papers, start=1)
+    )
+    summary_block = render_push_summary(push_summary)
     unsubscribe = (
         f'<p class="footer-line"><a href="{html.escape(unsubscribe_url)}">退订本推送</a></p>'
         if unsubscribe_url
@@ -273,6 +253,7 @@ def render_email_html(
           </div>
         </header>
         {paper_cards}
+        {summary_block}
         <footer class="footer">
           <p class="footer-line">本邮件由 Open Literature Push 自动生成。</p>
           {unsubscribe}
@@ -283,28 +264,57 @@ def render_email_html(
 </html>"""
 
 
-def render_paper_card(idx: int, paper: Paper) -> str:
+def render_push_summary(push_summary: str) -> str:
+    if not push_summary.strip():
+        return ""
+    return f"""
+        <section class="paper summary-block">
+          <h2>AI 推送小结</h2>
+          <p class="abstract">{html.escape(push_summary).replace(chr(10), "<br>")}</p>
+        </section>
+    """
+
+
+def render_paper_card(idx: int, paper: Paper, bilingual: bool = True) -> str:
     english = short_summary(paper.abstract, max_chars=900)
-    chinese = chinese_from_reasons(paper)
-    reasons = reason_without_chinese(paper.reasons)
+    translated_title = paper.translated_title.strip()
+    translated_abstract = paper.translated_abstract.strip()
+    translated_abstract_html = (
+        html.escape(translated_abstract)
+        if translated_abstract
+        else "译文暂不可用。本次推送保留英文摘要。"
+    )
+    reasons = paper.reasons
     tags = "".join(f'<span class="tag">{html.escape(reason)}</span>' for reason in reasons)
     doi = f" DOI: {html.escape(paper.doi)}." if paper.doi else ""
+    translated_title_html = (
+        f'<p class="translated-title">{html.escape(translated_title)}</p>'
+        if bilingual and translated_title
+        else ""
+    )
+    translated_abstract_block = (
+        f"""
+          <p class="section-title">摘要译文</p>
+          <p class="abstract">{translated_abstract_html}</p>
+        """
+        if bilingual
+        else ""
+    )
     return f"""
         <article class="paper">
           <span class="rank">#{idx}</span>
           <span class="score">Score {html.escape(str(paper.score))}</span>
           <h2><a href="{html.escape(paper.url)}">{html.escape(paper.title)}</a></h2>
+          {translated_title_html}
           <p class="paper-meta">
             <strong>作者：</strong>{html.escape(paper.authors)}<br>
             <strong>期刊：</strong>{html.escape(paper.journal)}<br>
             <strong>发表日期：</strong>{html.escape(paper.pub_date)}<br>
             <strong>PMID：</strong>{html.escape(paper.pmid)}.{doi}
           </p>
-          <p class="section-title">中文摘要</p>
-          <p class="abstract">{html.escape(chinese)}</p>
+          {translated_abstract_block}
           <p class="section-title">English Abstract</p>
           <p class="abstract">{html.escape(english)}</p>
           <div class="tags">{tags}</div>
         </article>
     """
-

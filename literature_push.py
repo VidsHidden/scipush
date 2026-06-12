@@ -39,6 +39,8 @@ class Paper:
     url: str
     score: int = 0
     reasons: tuple[str, ...] = ()
+    translated_title: str = ""
+    translated_abstract: str = ""
 
 
 def load_config(path: Path) -> dict:
@@ -203,7 +205,12 @@ def short_summary(abstract: str, max_chars: int = 360) -> str:
     return textwrap.shorten(clean, width=max_chars, placeholder="...")
 
 
-def render_markdown(papers: list[Paper], config: dict, generated_at: datetime) -> str:
+def render_markdown(
+    papers: list[Paper],
+    config: dict,
+    generated_at: datetime,
+    push_summary: str = "",
+) -> str:
     profile = config["profile"]
     search = config["search"]
     lines = [
@@ -219,17 +226,24 @@ def render_markdown(papers: list[Paper], config: dict, generated_at: datetime) -
         lines.extend(["本次没有发现新的匹配文献。", ""])
         return "\n".join(lines)
 
+    if push_summary:
+        lines.extend(["## AI 推送小结", "", push_summary, ""])
+
     for idx, paper in enumerate(papers, start=1):
         doi_line = f" DOI: {paper.doi}." if paper.doi else ""
         reasons = ", ".join(paper.reasons) if paper.reasons else "baseline match"
+        translated_title = paper.translated_title.strip()
+        translated_abstract = paper.translated_abstract.strip()
         lines.extend(
             [
                 f"## {idx}. {paper.title}",
                 "",
+                *([f"**译题：** {translated_title}", ""] if translated_title else []),
                 f"- 期刊/日期：{paper.journal}, {paper.pub_date}",
                 f"- 作者：{paper.authors}",
                 f"- PMID：[{paper.pmid}]({paper.url}).{doi_line}",
                 f"- 个性化分数：{paper.score} ({reasons})",
+                *([f"- 摘要译文：{short_summary(translated_abstract, max_chars=520)}"] if translated_abstract else []),
                 f"- 摘要速览：{short_summary(paper.abstract)}",
                 "",
             ]
@@ -330,4 +344,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

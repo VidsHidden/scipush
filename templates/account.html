@@ -35,6 +35,8 @@
         {% else %}
           {% for sub in subscriptions %}
             {% set push = sub.config.get('push', {}) %}
+            {% set language = sub.config.get('language', {'target': 'zh-CN', 'bilingual': true}) %}
+            {% set ai = sub.config.get('ai', {'summary_enabled': false}) %}
             <article class="paper">
               <div class="paper-meta">
                 <span>{{ sub.config.profile.stage }}</span>
@@ -64,6 +66,24 @@
                     <input type="time" name="push_time" value="{{ push.get('time', '08:30') }}">
                   </label>
                 </div>
+                <div class="field-row">
+                  <label>
+                    目标语言
+                    <select name="target_language">
+                      {% for label, value in language_options.items() %}
+                        <option value="{{ value }}" {% if language.get('target', 'zh-CN') == value %}selected{% endif %}>{{ label }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label class="check-card inline-check">
+                    <input type="checkbox" name="bilingual" {% if language.get('bilingual', true) %}checked{% endif %}>
+                    <span>显示双语标题和摘要</span>
+                  </label>
+                </div>
+                <label class="check-card inline-check">
+                  <input type="checkbox" name="summary_enabled" {% if ai.get('summary_enabled', false) %}checked{% endif %}>
+                  <span>生成 AI 推送小结</span>
+                </label>
                 <label>
                   每周推送日
                   <select name="push_weekday">

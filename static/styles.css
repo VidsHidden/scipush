@@ -289,6 +289,12 @@ legend {
   background: #edf8f3;
 }
 
+.inline-check {
+  justify-content: flex-start;
+  align-self: end;
+  min-height: 42px;
+}
+
 .query-preview {
   border: 1px dashed var(--line);
   border-radius: 8px;

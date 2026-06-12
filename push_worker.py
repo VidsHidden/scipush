@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
+from ai_service import generate_push_summary, translate_papers
 from email_renderer import render_email_html
 from literature_push import (
     fetch_pubmed_details,
@@ -155,12 +156,14 @@ def push_subscription(
     if not ranked:
         return 0
 
+    ranked = translate_papers(ranked, config)
+    push_summary = generate_push_summary(ranked, config)
     generated_at = datetime.now(UTC)
-    markdown = render_markdown(ranked, config, generated_at)
+    markdown = render_markdown(ranked, config, generated_at, push_summary)
     base_url = (env_value("PUBLIC_BASE_URL") or "http://127.0.0.1:5000").rstrip("/")
     unsubscribe_url = f"{base_url}/unsubscribe/{subscription.token}"
     markdown += f"\n\n---\n退订：{unsubscribe_url}\n"
-    html_body = render_email_html(ranked, config, generated_at, unsubscribe_url)
+    html_body = render_email_html(ranked, config, generated_at, unsubscribe_url, push_summary)
     prefix = "[测试推送]" if force else "[文献推送]"
     subject = f"{prefix} {config['profile']['stage']} {datetime.now().strftime('%Y-%m-%d')}"
 

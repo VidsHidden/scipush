@@ -3,7 +3,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
-from email_renderer import paper_with_demo_chinese, render_email_html
+from dataclasses import replace
+
+from email_renderer import render_email_html
 from literature_push import Paper
 
 
@@ -18,6 +20,13 @@ DEMO_CONFIG = {
         ),
     },
 }
+
+
+DEMO_PUSH_SUMMARY = (
+    "本次推送集中在细胞器质量控制、炎症应激和组织修复相关细胞状态三个方向。"
+    "\n优先阅读第 1 篇可快速了解溶酶体-线粒体互作在炎症刺激中的机制线索；"
+    "第 2 篇适合关注单细胞技术如何解析组织修复过程中的动态状态。"
+)
 
 
 def demo_papers() -> list[Paper]:
@@ -56,11 +65,20 @@ def demo_papers() -> list[Paper]:
             ),
         ),
     ]
-    chinese = [
-        "该研究揭示溶酶体与线粒体在炎症应激中的协同调控关系，提出溶酶体依赖的线粒体质量控制可能是维持细胞稳态的重要机制。",
-        "该研究利用单细胞转录组技术描绘组织修复过程中的细胞状态变化，提示自噬相关状态可能通过调节应激适应和炎症信号促进修复。",
+    translations = [
+        (
+            "炎症应激反应中溶酶体对线粒体质量的调控",
+            "溶酶体和线粒体通过相互的代谢与信号互作协调细胞应激反应。该研究识别出一种溶酶体依赖的质量控制机制，可在炎症刺激期间限制线粒体损伤并维持细胞稳态。",
+        ),
+        (
+            "单细胞图谱揭示组织修复过程中的自噬相关细胞状态",
+            "受损组织的单细胞转录组分析揭示了与自噬激活相关的动态细胞状态。扰动实验提示，这些状态可能通过平衡应激适应和炎症信号来支持组织修复。",
+        ),
     ]
-    return [paper_with_demo_chinese(paper, zh) for paper, zh in zip(papers, chinese)]
+    return [
+        replace(paper, translated_title=title, translated_abstract=abstract)
+        for paper, (title, abstract) in zip(papers, translations)
+    ]
 
 
 def main() -> int:
@@ -71,6 +89,7 @@ def main() -> int:
         DEMO_CONFIG,
         datetime.now(timezone.utc),
         "http://127.0.0.1:5000/unsubscribe/demo-token",
+        DEMO_PUSH_SUMMARY,
     )
     output.write_text(html, encoding="utf-8")
     print(f"Demo written: {output.resolve()}")
@@ -79,4 +98,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
